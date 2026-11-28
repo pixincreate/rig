@@ -46,6 +46,15 @@ same filename (e.g., `all.sh` in multiple directories), use the full path
 to disambiguate. Using just the filename will show an error listing all
 matches.
 
+## Setup exit codes
+
+`macos-setup` uses the shared [setup exit codes](../../README.md#setup-exit-codes).
+It returns `1` for an operational failure.
+It returns `2` for invalid arguments, modules, or JSON configuration.
+It preserves `130` for SIGINT and `143` for SIGTERM.
+Check `~/.local/state/rig/install.log` for the original module status and diagnostics.
+Set `RIG_INSTALL_LOG_FILE` to use a different log path.
+
 ## Unified CLI
 
 Use the `rig` dispatcher to run any command:

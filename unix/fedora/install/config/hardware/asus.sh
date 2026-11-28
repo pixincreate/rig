@@ -19,9 +19,9 @@ log_info "ASUS system detected"
 
 asus_dir="$RIG_INSTALL/config/hardware/asus"
 
-run_logged "$asus_dir/base.sh" || exit 1
-run_logged "$asus_dir/audio.sh" || exit 1
-run_logged "$asus_dir/power.sh" || exit 1
-run_logged "$asus_dir/sleep.sh" || exit 1
+run_logged "$asus_dir/base.sh" || exit "$?"
+run_logged "$asus_dir/audio.sh" || exit "$?"
+run_logged "$asus_dir/power.sh" || exit "$?"
+run_logged "$asus_dir/sleep.sh" || exit "$?"
 
 log_success "ASUS configuration complete"

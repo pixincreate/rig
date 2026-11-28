@@ -15,8 +15,11 @@ Automated system setup for Fedora Linux and macOS.
 ### One-line Installer
 
 ```bash
-eval "$(curl -fsSL \
-  https://raw.githubusercontent.com/pixincreate/rig/main/unix/setup)"
+bash -c '
+  script=$(curl -fsSL \
+    https://raw.githubusercontent.com/pixincreate/rig/main/unix/setup) || exit 1
+  exec bash -c "$script"
+'
 ```
 
 The installer automatically:
@@ -52,8 +55,11 @@ export RIG_GIT_NAME='Your Name'
 export RIG_GIT_EMAIL='your@email.com'
 export RIG_NEXTDNS_ID='abc123'
 export RIG_SECUREBOOT='true'  # Fedora only
-eval "$(curl -fsSL \
-  https://raw.githubusercontent.com/pixincreate/rig/main/unix/setup)"
+bash -c '
+  script=$(curl -fsSL \
+    https://raw.githubusercontent.com/pixincreate/rig/main/unix/setup) || exit 1
+  exec bash -c "$script"
+'
 ```
 
 ### Manual Installation
@@ -71,6 +77,32 @@ git clone https://github.com/pixincreate/rig.git ~/.rig
 cd ~/.rig/unix/fedora
 ./fedora-setup
 ```
+
+## Setup exit codes
+
+The bootstrap, `fedora-setup`, and `macos-setup` use these exit codes:
+
+| Code  | Meaning                                                    |
+| ----- | ---------------------------------------------------------- |
+| `0`   | Setup succeeds, or help is displayed.                      |
+| `1`   | A prerequisite, repository, package, module, or log fails. |
+| `2`   | Arguments, modules, or JSON configuration is invalid.      |
+| `130` | Setup is interrupted with SIGINT.                          |
+| `143` | Setup is terminated with SIGTERM.                          |
+
+Configuration must contain exactly one JSON object.
+Setup checks module selection before it installs dependencies.
+It validates configuration after `jq` is available and before it runs modules.
+
+Logged workers stop on unhandled command or pipeline failures.
+Diagnostics keep the original command status.
+They identify the failed script, line, and command when available.
+Explicit module exits retain their status in the log.
+Setup also fails if it cannot write the log.
+
+The default log path is `~/.local/state/rig/install.log`.
+Set `RIG_INSTALL_LOG_FILE` to use a different path.
+These exit codes apply to setup, not to individual `rig` utility commands.
 
 ## Unified CLI
 

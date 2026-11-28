@@ -23,7 +23,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
     [[ "$line" =~ ^#.*$ ]] && continue
     [[ -z "$line" ]] && continue
     packages+=("$line")
-done < <(grep -v '^#' "$package_file" | grep -v '^$')
+done < "$package_file"
 
 if [[ ${#packages[@]} -eq 0 ]]; then
     log_info "No cask packages to install"
@@ -53,4 +53,7 @@ for package in "${packages[@]}"; do
 done
 
 log_info "Installed: $installed, Skipped: $skipped, Failed: $failed"
+if (( failed > 0 )); then
+  return 1
+fi
 log_success "Homebrew Cask installation completed"

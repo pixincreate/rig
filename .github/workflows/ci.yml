@@ -320,6 +320,9 @@ jobs:
         run: |
           brew install jq stow
 
+      - name: Test setup exit codes with system Bash
+        run: /bin/bash tests/run.sh --common setup bootstrap
+
       - name: Validate configs
         run: |
           jq empty unix/macos/config.json

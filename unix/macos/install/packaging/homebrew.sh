@@ -14,15 +14,18 @@ fi
 log_info "Installing Homebrew"
 
 # Install Homebrew
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+homebrew_installer=$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)
+/bin/bash -c "$homebrew_installer"
 
 # Add Homebrew to PATH
 if [[ -f /opt/homebrew/bin/brew ]]; then
     # Apple Silicon
-    eval "$(/opt/homebrew/bin/brew shellenv)"
+    homebrew_env=$(/opt/homebrew/bin/brew shellenv)
+    eval "$homebrew_env"
 elif [[ -f /usr/local/bin/brew ]]; then
     # Intel Mac
-    eval "$(/usr/local/bin/brew shellenv)"
+    homebrew_env=$(/usr/local/bin/brew shellenv)
+    eval "$homebrew_env"
 fi
 
 # Disable analytics

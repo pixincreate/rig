@@ -1,6 +1,22 @@
 #!/bin/bash
 
-set -euo pipefail
+set -Eeuo pipefail
+
+bootstrap_failed() {
+  local child_status="$1" command="$2" line="$3"
+  local setup_status=1
+  trap - ERR
+  case "$child_status" in
+    130|143) setup_status=$child_status ;;
+  esac
+  printf '\n[ERROR] Bootstrap failed (status: %s; command status: %s)\n' \
+    "$setup_status" "$child_status" >&2
+  printf '[ERROR] Line: %s\n[ERROR] Command: %s\n' "$line" "$command" >&2
+  exit "$setup_status"
+}
+
+trap 'bootstrap_failed "$?" "$BASH_COMMAND" "$LINENO"' ERR
+trap 'exit 130' INT
 
 ansi_art='
 ██████  ██  ██████
@@ -28,7 +44,7 @@ DOTFILES_PATH="${DOTFILES_PATH:-$HOME/dev/.dotfiles}"
 
 log_info() { echo -e "${BLUE}[INFO]${NC} $*"; }
 log_success() { echo -e "${GREEN}[SUCCESS]${NC} $*"; }
-log_error() { echo -e "${RED}[ERROR]${NC} $*"; }
+log_error() { echo -e "${RED}[ERROR]${NC} $*" >&2; }
 
 detect_platform() {
     if [[ "$OSTYPE" == "darwin"* ]]; then
@@ -53,7 +69,7 @@ install_essentials() {
         fi
     done
 
-    if [ ${#missing_deps[@]} -eq 0 ]; then
+    if (( ${#missing_deps[@]} == 0 )); then
         log_info "All essential dependencies present"
         return 0
     fi
@@ -84,7 +100,7 @@ clone_dotfiles() {
     else
         log_info "Dotfiles already exist, updating..."
         cd "$DOTFILES_PATH"
-        git pull --rebase origin $DOTFILES_REF
+        git pull --rebase origin "$DOTFILES_REF"
         git submodule update --init --recursive
         log_success "Dotfiles updated"
     fi
@@ -98,7 +114,7 @@ clone_rig() {
     else
         log_info "Rig already exists, updating..."
         cd "$RIG_PATH"
-        git pull --rebase origin $RIG_REF
+        git pull --rebase origin "$RIG_REF"
         git submodule update --init --recursive
         log_success "Rig updated"
     fi
@@ -119,15 +135,12 @@ main() {
 
     cd "$RIG_PATH/unix/$platform"
 
-    if [[ "$platform" == "fedora" ]]; then
-        log_info "Running Fedora setup..."
-        ./fedora-setup
-    else
-        log_info "Running macOS setup..."
-        ./macos-setup
-    fi
+    log_info "Running $platform setup..."
+    # Bash 3.2 needs an explicit fallback after a failed exec.
+    shopt -s execfail
+    set +e
+    exec "./$platform-setup" "$@"
+    bootstrap_failed "$?" "exec ./$platform-setup" "$LINENO"
 }
-
-trap 'log_error "Setup interrupted"; exit 1' INT
 
 main "$@"
