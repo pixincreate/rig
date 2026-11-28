@@ -151,6 +151,13 @@ Apply them with `./fedora-setup --only config/kde`.
 
 ## Features
 
+### Web applications
+
+See the [webapp commands](../../README.md#web-applications-fedora-only).
+App names cannot contain `/`.
+Removal validates all selected names before it deletes files.
+Failed icon downloads preserve existing icons and launchers.
+
 ### Encrypted local secrets
 
 Machine-local secrets are stored in `~/.zsh/.env.age` and decrypted on

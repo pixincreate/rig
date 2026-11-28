@@ -47,8 +47,18 @@ install_user_icon() {
 }
 
 download_icon() {
-  curl -fsSL --max-time 10 -o "$2" "$1" 2>/dev/null &&
-    [[ -s $2 && $(file -b --mime-type "$2") == image/* ]]
+  local temporary mime_type
+  temporary=$(mktemp "$2.XXXXXX") || return 1
+  if curl -fsSL --max-time 10 -o "$temporary" "$1" 2>/dev/null &&
+    [[ -s $temporary ]] &&
+    mime_type=$(file -b --mime-type "$temporary") &&
+    [[ $mime_type == image/* ]] &&
+    chmod 644 "$temporary" &&
+    mv -fT "$temporary" "$2"; then
+    return 0
+  fi
+  rm -f "$temporary"
+  return 1
 }
 
 # Prefer the site's own high-res icon (apple-touch-icon is typically 180px+),

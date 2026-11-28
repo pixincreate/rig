@@ -59,6 +59,13 @@ if (( ${#APP_NAMES[@]} == 0 )); then
 fi
 
 for APP_NAME in "${APP_NAMES[@]}"; do
+  if [[ $APP_NAME == */* ]]; then
+    printf "Error: App name cannot contain '/': %s\n" "$APP_NAME" >&2
+    exit 1
+  fi
+done
+
+for APP_NAME in "${APP_NAMES[@]}"; do
   icon_name=$(printf '%s\n' "$APP_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
   desktop_file=$(path_for_web_app "$APP_NAME") || true
 

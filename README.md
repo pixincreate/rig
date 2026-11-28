@@ -245,6 +245,11 @@ rig webapp-install "App Name" "https://example.com" "icon.png"
 rig webapp-remove ChatGPT  # Specific app
 ```
 
+App names cannot contain `/`.
+Removal validates all selected names before it deletes files.
+Icon downloads replace an existing icon only after image validation.
+Failed icon downloads preserve existing icons and launchers.
+
 ## Structure
 
 ```text
