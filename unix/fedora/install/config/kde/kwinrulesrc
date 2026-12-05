@@ -19,37 +19,30 @@ types=1
 [79336585-72b1-45a5-a4e7-f197d698eae5]
 Description=Application settings for Zed
 desktops=8cdd0bbf-f813-4af7-abd6-c0fdfb9edafa
-desktopsrule=2
+desktopsrule=3
 wmclass=zed
-wmclassmatch=1
+wmclassmatch=2
 
 [879db27a-cb76-40d2-ba48-07900a93a95d]
 Description=Application settings for Obsidian
 desktops=1da28e8c-814c-4230-bbee-437628e2525d
-desktopsrule=2
-wmclass=obsidian
+desktopsrule=3
+wmclass=md.obsidian.Obsidian
 wmclassmatch=1
 
 [General]
-Order=2d7045a8-76b9-4db7-afe2-aead2e7d9002,879db27a-cb76-40d2-ba48-07900a93a95d,b6baa12f-e77d-42ca-aaa6-1b83a208ec49,79336585-72b1-45a5-a4e7-f197d698eae5,ce4360af-f58d-490e-95c6-7d0c9887954c,a5c3f362-b617-4b35-8f76-b1b9652282ae
+Order=2d7045a8-76b9-4db7-afe2-aead2e7d9002,879db27a-cb76-40d2-ba48-07900a93a95d,b6baa12f-e77d-42ca-aaa6-1b83a208ec49,79336585-72b1-45a5-a4e7-f197d698eae5,a5c3f362-b617-4b35-8f76-b1b9652282ae
 
 [a5c3f362-b617-4b35-8f76-b1b9652282ae]
 Description=Application settings for Zen
 desktops=f3b359f6-f996-4264-a8f7-f581705d9292
-desktopsrule=2
-wmclass=zen
+desktopsrule=3
+wmclass=app.zen_browser.zen
 wmclassmatch=1
 
 [b6baa12f-e77d-42ca-aaa6-1b83a208ec49]
 Description=Application settings for Ghostty
 desktops=56c28579-6724-4ac8-a4a7-504cca233378
-desktopsrule=2
-wmclass=ghostty
-wmclassmatch=1
-
-[ce4360af-f58d-490e-95c6-7d0c9887954c]
-Description=Application settings for VSCode
-desktops=f3076806-19d8-4a0f-932a-132c47ef1f12
-desktopsrule=2
-wmclass=code
+desktopsrule=3
+wmclass=com.mitchellh.ghostty
 wmclassmatch=1

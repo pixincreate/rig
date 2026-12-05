@@ -6,7 +6,6 @@ parallel
 croc
 openssh
 tailscale
-code
 zed-preview
 thunderbird
 speech-dispatcher-utils

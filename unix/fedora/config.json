@@ -40,12 +40,6 @@
     },
     "external": [
       {
-        "name": "vscode",
-        "type": "repo_file",
-        "content": "[code]\nname=Visual Studio Code\nbaseurl=https://packages.microsoft.com/yumrepos/vscode\nenabled=1\nautorefresh=1\ntype=rpm-md\ngpgcheck=1\ngpgkey=https://packages.microsoft.com/keys/microsoft.asc",
-        "gpgkey": "https://packages.microsoft.com/keys/microsoft.asc"
-      },
-      {
         "name": "tailscale",
         "type": "url",
         "repo_url": "https://pkgs.tailscale.com/stable/fedora/tailscale.repo"
