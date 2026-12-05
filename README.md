@@ -293,10 +293,11 @@ Failed icon downloads preserve existing icons and launchers.
 ### Fedora-Specific
 
 - **KDE Plasma**: Keybindings, Krohnkite tiling, theme defaults,
-  KDE config symlink management
-- **KDE Config**: Config files (`kwinrc`, `kdeglobals`,
-  `kglobalshortcutsrc`, `kwinrulesrc`, `plasmaparc`) are symlinked
-  via `kde.sh` so changes stay tracked in the repo
+  KDE config management
+- **KDE Config**: `kwinrc`, `kwinrulesrc`, and `plasmaparc` are
+  symlinked via `kde.sh`. `kdeglobals` and `kglobalshortcutsrc` are
+  copied because KDE rewrites them. Run `rig kde-diff` to inspect
+  drift.
 - **Package Management**: DNF optimization, Flatpak, Rust tools
 - **Repositories**: RPM Fusion, COPR, Terra
 - **Web Applications**: Twitter, ChatGPT (incognito), Grok (incognito)

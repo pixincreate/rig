@@ -136,16 +136,24 @@ rig stow -d zsh            # unstow a package
 
 Available stow packages: `cargo`, `config`, `local`, `Pictures`, `ssh`, `zsh`.
 
-### KDE config symlinks
+### KDE config files
 
-KDE Plasma files are symlinked from the repo to `~/.config/` by
-`install/config/kde.sh`:
+`install/config/kde.sh` installs the KDE Plasma files into `~/.config/`.
+
+These files are symlinked from the repo:
 
 - `~/.config/kwinrc`
 - `~/.config/kwinrulesrc`
+- `~/.config/plasmaparc`
+
+These files are copied from the repo because KDE rewrites them at runtime:
+
 - `~/.config/kdeglobals`
 - `~/.config/kglobalshortcutsrc`
-- `~/.config/plasmaparc`
+
+The install preserves an existing copy. It does not overwrite live changes.
+Run `rig kde-diff` to show differences between the repo templates and the
+live files.
 
 Apply them with `./fedora-setup --only config/kde`.
 

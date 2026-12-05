@@ -1,0 +1,45 @@
+#!/bin/bash
+# rig:summary=Show differences between KDE config templates and live files
+# rig:usage=rig kde-diff
+
+set -euo pipefail
+
+RIG_PATH="${RIG_PATH:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"
+KDE_CONFIG_DIR="$RIG_PATH/unix/fedora/install/config/kde"
+COPIED_FILES=("kdeglobals" "kglobalshortcutsrc")
+
+status=0
+
+for filename in "${COPIED_FILES[@]}"; do
+  template="$KDE_CONFIG_DIR/$filename"
+  live="$HOME/.config/$filename"
+
+  if [[ ! -f "$template" ]]; then
+    echo "Missing template: $filename" >&2
+    status=1
+    continue
+  fi
+
+  if [[ ! -e "$live" ]]; then
+    echo "Missing live file: ~/.config/$filename" >&2
+    status=1
+    continue
+  fi
+
+  if [[ -L "$live" ]] && [[ $(readlink "$live") == "$template" ]]; then
+    echo "Symlinked, not copied: ~/.config/$filename"
+    echo "Run the KDE install step to convert it to a copy."
+    status=1
+    continue
+  fi
+
+  if ! diff -u "$template" "$live"; then
+    status=1
+  fi
+done
+
+if (( status == 0 )); then
+  echo "KDE live files match the templates."
+fi
+
+exit "$status"
