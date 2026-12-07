@@ -219,6 +219,43 @@ one wins, so a second entry acts as a fallback.
 Models are stored in `~/.local/share/llama.cpp/models`. Models referenced as
 Hugging Face repos are cached by llama.cpp under `~/.cache/huggingface`.
 
+### Windows VM
+
+`rig windows` runs a Windows 11 guest with Docker and KVM.
+The guest uses a local account, so it does not need a Microsoft account.
+
+```bash
+rig windows install          # download Windows and start the first install
+rig windows launch           # start the VM and open a fullscreen RDP session
+rig windows launch -k        # keep the VM running after RDP closes
+rig windows status           # state, disk use, and URLs
+rig windows stop             # stop the VM
+rig windows remove           # delete the VM disk
+```
+
+The VM does not start on boot and has no restart policy.
+`launch` stops it when the RDP session ends.
+The guest gets 4 CPU cores and 4 GB RAM while it runs.
+A stopped VM uses no memory.
+
+The shared folder is `~/Windows` on the host and `Z:` in Windows.
+Clipboard synchronization works in both directions.
+Treat files written by Windows in `~/Windows` as untrusted.
+
+The console listens on `http://127.0.0.1:8006`.
+It has no password because it listens on localhost only.
+Set `protect` to true to require the Windows credentials.
+RDP signs in with the stored local account.
+State lives in `~/.local/share/rig/windows`.
+
+Edit the `.windows` block in `unix/fedora/config.json` to change the RAM,
+cores, disk size, or to enable nested virtualization (`vmx`) or the shared
+folder (`shared`).
+Run `rig windows install --dry-run` to print the generated compose file
+without changing anything.
+
+The first install downloads about 8 GB and takes 15 to 30 minutes.
+
 ## Hibernation
 
 The system uses zram swap by default. To enable hibernation, create a btrfs

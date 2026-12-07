@@ -15,6 +15,7 @@ assert_output_contains "Shows launch-webapp command" "launch-webapp" echo "$DISP
 assert_output_contains "Shows webapp-install command" "webapp-install" echo "$DISPLAY_OUTPUT"
 assert_output_contains "Shows webapp-remove command" "webapp-remove" echo "$DISPLAY_OUTPUT"
 assert_output_contains "Shows install-skillset command" "install-skillset" echo "$DISPLAY_OUTPUT"
+assert_output_contains "Shows windows command" "windows" echo "$DISPLAY_OUTPUT"
 
 section "Fedora dispatcher --help"
 HELP_OUTPUT=$(bash "$RIG_REPO/unix/fedora/bin/rig" --help 2>&1)

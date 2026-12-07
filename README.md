@@ -301,6 +301,8 @@ Failed icon downloads preserve existing icons and launchers.
 - **Package Management**: DNF optimization, Flatpak, Rust tools
 - **Repositories**: RPM Fusion, COPR, Terra
 - **Web Applications**: Twitter, ChatGPT (incognito), Grok (incognito)
+- **Windows VM**: Optional Windows 11 guest with Docker and KVM
+  (`rig windows install`)
 - **Hardware Support**: ASUS laptops, NVIDIA drivers
 - **Performance**: zram, fstrim, systemd-oomd
 - **Services**: PostgreSQL, Redis, Docker

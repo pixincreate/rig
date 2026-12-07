@@ -9,6 +9,16 @@
     "system_prompt_file": "~/.local/share/llama.cpp/system-prompt.md",
     "server_args": ["-c", "4096", "-np", "1"]
   },
+  "windows": {
+    "version": "11",
+    "ram_size": "4G",
+    "cpu_cores": 4,
+    "disk_size": "64G",
+    "username": "",
+    "vmx": false,
+    "shared": true,
+    "protect": false
+  },
   "nextdns": {
     "config_id": ""
   },

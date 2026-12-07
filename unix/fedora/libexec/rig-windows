@@ -1,0 +1,452 @@
+#!/bin/bash
+# rig:summary=Install and manage a Windows 11 VM with Docker and KVM
+# rig:usage=rig windows <install|start|stop|status|launch|console|credentials|logs|remove>
+
+set -euo pipefail
+
+RIG_PATH="${RIG_PATH:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"
+RIG_PLATFORM="${RIG_PLATFORM:-fedora}"
+CONFIG_FILE="$RIG_PATH/unix/$RIG_PLATFORM/config.json"
+
+DATA_DIR="${RIG_WINDOWS_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/rig/windows}"
+SHARED_DIR="${RIG_WINDOWS_SHARED:-$HOME/Windows}"
+COMPOSE_FILE="$DATA_DIR/compose.yml"
+PASSWORD_FILE="$DATA_DIR/password"
+CONTAINER="rig-windows"
+
+die() {
+  echo "$*" >&2
+  exit 1
+}
+
+cfg() {
+  local value
+  [[ -f $CONFIG_FILE ]] || return 0
+  value=$(jq -r "$1" "$CONFIG_FILE" 2>/dev/null || true)
+  [[ $value == "null" ]] && value=""
+  printf '%s' "$value"
+}
+
+is_true() {
+  [[ ${1,,} == "true" ]]
+}
+
+load_config() {
+  command -v jq >/dev/null 2>&1 || die "jq is required."
+  [[ -f $CONFIG_FILE ]] || die "Config not found: $CONFIG_FILE"
+  jq empty "$CONFIG_FILE" >/dev/null 2>&1 || die "Invalid JSON in $CONFIG_FILE"
+
+  WIN_VERSION="$(cfg '.windows.version')"
+  WIN_VERSION="${WIN_VERSION:-11}"
+  WIN_RAM="$(cfg '.windows.ram_size')"
+  WIN_RAM="${WIN_RAM:-4G}"
+  WIN_CORES="$(cfg '.windows.cpu_cores')"
+  WIN_CORES="${WIN_CORES:-4}"
+  WIN_DISK="$(cfg '.windows.disk_size')"
+  WIN_DISK="${WIN_DISK:-64G}"
+  WIN_USER="$(cfg '.windows.username')"
+  [[ -n $WIN_USER ]] || WIN_USER="$(id -un)"
+  WIN_VMX="$(cfg '.windows.vmx')"
+  WIN_VMX="${WIN_VMX:-false}"
+  WIN_SHARED="$(cfg '.windows.shared')"
+  WIN_SHARED="${WIN_SHARED:-true}"
+  WIN_PROTECT="$(cfg '.windows.protect')"
+  WIN_PROTECT="${WIN_PROTECT:-false}"
+
+  TZ_VALUE="$(timedatectl show -p Timezone --value 2>/dev/null || true)"
+  TZ_VALUE="${TZ_VALUE:-UTC}"
+}
+
+validate_config() {
+  [[ $WIN_VERSION =~ ^[A-Za-z0-9]+$ ]] ||
+    die "windows.version must contain only letters and digits."
+  [[ $WIN_RAM =~ ^[1-9][0-9]{0,2}G$ ]] ||
+    die "windows.ram_size must look like 4G."
+  [[ $WIN_CORES =~ ^[0-9]+$ ]] ||
+    die "windows.cpu_cores must be a number."
+  (( WIN_CORES >= 1 )) ||
+    die "windows.cpu_cores must be at least 1."
+  (( WIN_CORES <= $(nproc) )) ||
+    die "windows.cpu_cores cannot exceed the host core count ($(nproc))."
+  [[ $WIN_DISK =~ ^[0-9]{2,4}G$ ]] ||
+    die "windows.disk_size must look like 64G."
+  (( ${WIN_DISK%G} >= 32 )) ||
+    die "windows.disk_size must be at least 32G."
+  [[ $WIN_USER =~ ^[A-Za-z][A-Za-z0-9._-]{0,19}$ ]] ||
+    die "windows.username must start with a letter and use only letters, digits, dot, underscore, or hyphen."
+  [[ $TZ_VALUE =~ ^[A-Za-z0-9_+/-]+$ ]] ||
+    die "The system timezone is not valid: $TZ_VALUE"
+  case "$WIN_VMX" in
+    true|false) ;;
+    *) die "windows.vmx must be true or false." ;;
+  esac
+  case "$WIN_SHARED" in
+    true|false) ;;
+    *) die "windows.shared must be true or false." ;;
+  esac
+  case "$WIN_PROTECT" in
+    true|false) ;;
+    *) die "windows.protect must be true or false." ;;
+  esac
+}
+
+preflight() {
+  [[ -e /dev/kvm ]] ||
+    die "/dev/kvm is missing. Enable VT-x in firmware and load kvm_intel."
+  [[ -r /dev/kvm && -w /dev/kvm ]] ||
+    die "Cannot access /dev/kvm. Check the device permissions."
+  command -v docker >/dev/null 2>&1 ||
+    die "Docker is not installed. Run: rig add development docker docker-compose"
+  docker info >/dev/null 2>&1 ||
+    die "The Docker daemon is not reachable. Start docker.service and check that your user is in the docker group."
+  docker compose version >/dev/null 2>&1 ||
+    die "Docker Compose is not available."
+
+  local ram_gb="${WIN_RAM%G}"
+  local available_mb
+  available_mb=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo 2>/dev/null || echo 0)
+  if (( available_mb > 0 && available_mb < ram_gb * 1024 )); then
+    echo "Warning: ${available_mb} MB RAM is available; the VM requests ${WIN_RAM}." >&2
+  fi
+}
+
+check_disk_space() {
+  mkdir -p "$DATA_DIR"
+  local disk_gb="${WIN_DISK%G}"
+  local available_kb
+  available_kb=$(df -Pk "$DATA_DIR" | awk 'NR==2 {print $4}')
+  (( available_kb / 1024 / 1024 >= disk_gb + 10 )) ||
+    die "Not enough free space: need ${WIN_DISK} plus 10G in $(dirname "$DATA_DIR")."
+}
+
+ensure_password() {
+  if [[ -s $PASSWORD_FILE ]]; then
+    WIN_PASS=$(<"$PASSWORD_FILE")
+    chmod 600 "$PASSWORD_FILE"
+  else
+    command -v openssl >/dev/null 2>&1 ||
+      die "openssl is required to generate the Windows password."
+    WIN_PASS=$(openssl rand -hex 12)
+    mkdir -p "$DATA_DIR"
+    (umask 077; printf '%s\n' "$WIN_PASS" >"$PASSWORD_FILE")
+  fi
+}
+
+protect_flag() {
+  if is_true "$WIN_PROTECT"; then
+    printf 'Y'
+  else
+    printf 'N'
+  fi
+}
+
+render_compose() {
+  local password="$1"
+
+  cat <<EOF
+services:
+  windows:
+    image: dockurr/windows:latest
+    container_name: $CONTAINER
+    environment:
+      VERSION: "$WIN_VERSION"
+      RAM_SIZE: "$WIN_RAM"
+      CPU_CORES: "$WIN_CORES"
+      DISK_SIZE: "$WIN_DISK"
+      USERNAME: "$WIN_USER"
+      PASSWORD: "$password"
+      PROTECT: "$(protect_flag)"
+      TZ: "$TZ_VALUE"
+      ARGUMENTS: "-rtc base=localtime,clock=host,driftfix=slew"
+EOF
+
+  if is_true "$WIN_VMX"; then
+    echo '      VMX: "Y"'
+  fi
+
+  cat <<EOF
+    devices:
+      - /dev/kvm
+      - /dev/net/tun
+    cap_add:
+      - NET_ADMIN
+    ports:
+      - 127.0.0.1:8006:8006
+      - 127.0.0.1:3389:3389/tcp
+      - 127.0.0.1:3389:3389/udp
+    volumes:
+      - ./storage:/storage:Z
+EOF
+
+  if is_true "$WIN_SHARED"; then
+    printf '      - "%s:/shared:Z"\n' "$SHARED_DIR"
+  fi
+
+  cat <<'EOF'
+    restart: "no"
+    stop_grace_period: 2m
+EOF
+}
+
+write_compose() {
+  local tmp
+  mkdir -p "$DATA_DIR"
+  tmp=$(mktemp "$DATA_DIR/.compose.XXXXXX")
+  render_compose "$WIN_PASS" >"$tmp"
+  chmod 600 "$tmp"
+  mv "$tmp" "$COMPOSE_FILE"
+}
+
+prepare() {
+  load_config
+  validate_config
+  preflight
+  ensure_password
+  mkdir -p "$DATA_DIR/storage"
+  if is_true "$WIN_SHARED"; then
+    mkdir -p "$SHARED_DIR"
+  fi
+  write_compose
+}
+
+require_compose() {
+  [[ -f $COMPOSE_FILE ]] ||
+    die "Windows VM is not installed. Run: rig windows install"
+}
+
+print_access() {
+  cat <<EOF
+Windows VM: $CONTAINER
+Console: http://127.0.0.1:8006
+RDP: 127.0.0.1:3389
+User: $WIN_USER
+Password: run 'rig windows credentials'
+
+The first install downloads Windows 11 and takes 15 to 30 minutes.
+The VM is running now. After Windows finishes, stop it with: rig windows stop
+It does not start on boot. Start it later with: rig windows launch
+EOF
+  if is_true "$WIN_SHARED"; then
+    echo "Shared folder: $SHARED_DIR (Z: in Windows)"
+  fi
+}
+
+cmd_install() {
+  if [[ ${1:-} == "--dry-run" ]]; then
+    (( $# == 1 )) || die "usage: rig windows install [--dry-run]"
+    load_config
+    validate_config
+    render_compose "CHANGEME"
+    return 0
+  fi
+  (( $# == 0 )) || die "usage: rig windows install [--dry-run]"
+
+  prepare
+  check_disk_space
+  docker compose -f "$COMPOSE_FILE" up -d
+  print_access
+}
+
+cmd_start() {
+  prepare
+  docker compose -f "$COMPOSE_FILE" up -d
+  echo "Windows VM started. Connect with: rig windows launch"
+}
+
+cmd_stop() {
+  require_compose
+  docker compose -f "$COMPOSE_FILE" stop
+  echo "Windows VM stopped."
+}
+
+cmd_status() {
+  if [[ ! -f $COMPOSE_FILE ]]; then
+    echo "Windows VM is not installed. Run: rig windows install"
+    return 0
+  fi
+
+  load_config
+  local state="not created"
+  if command -v docker >/dev/null 2>&1; then
+    state=$(docker inspect -f '{{.State.Status}}' "$CONTAINER" 2>/dev/null || true)
+    [[ -n $state ]] || state="not created"
+  fi
+
+  echo "Container: $state"
+  if [[ $state == "running" ]]; then
+    echo "RAM: $WIN_RAM"
+    echo "CPU cores: $WIN_CORES"
+    echo "Console: http://127.0.0.1:8006"
+    echo "RDP: 127.0.0.1:3389"
+    echo "User: $WIN_USER"
+    if [[ -d $DATA_DIR/storage ]]; then
+      echo "Disk: $(du -sh "$DATA_DIR/storage" 2>/dev/null | awk '{print $1}') used (cap $WIN_DISK)"
+    fi
+    if is_true "$WIN_SHARED"; then
+      echo "Shared: $SHARED_DIR"
+    fi
+  else
+    echo "The VM is stopped and uses no memory."
+    echo "Start it with: rig windows launch"
+  fi
+}
+
+rdp_ready() {
+  command -v ss >/dev/null 2>&1 || return 0
+  ss -ltnH 'sport = :3389' 2>/dev/null | grep -q .
+}
+
+wait_for_rdp() {
+  local i
+  for ((i = 0; i < 60; i++)); do
+    if rdp_ready; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+cmd_launch() {
+  local keep_alive=false
+  local -a extra=()
+
+  while (( $# > 0 )); do
+    case "$1" in
+      -k|--keep-alive)
+        keep_alive=true
+        shift
+        ;;
+      *)
+        extra+=("$1")
+        shift
+        ;;
+    esac
+  done
+
+  require_compose
+  command -v xfreerdp >/dev/null 2>&1 ||
+    die "xfreerdp is not installed. Run: rig add tools freerdp"
+  prepare
+  docker compose -f "$COMPOSE_FILE" up -d
+
+  if ! wait_for_rdp; then
+    echo "RDP is not ready. The VM may still be installing or booting."
+    echo "Console: http://127.0.0.1:8006"
+    echo "Follow the log with: rig windows logs -f"
+    return 0
+  fi
+
+  local -a args=(
+    "/u:$WIN_USER"
+    "/p:$WIN_PASS"
+    "/v:127.0.0.1:3389"
+    -grab-keyboard
+    /sound
+    /microphone
+    /clipboard
+    /cert:ignore
+    "/title:Windows VM"
+    /dynamic-resolution
+    /gfx:AVC444
+    "/floatbar:sticky:off,default:visible,show:fullscreen"
+  )
+  args+=("${extra[@]+"${extra[@]}"}")
+
+  local rc=0
+  set +o pipefail
+  printf '%s\n' "${args[@]}" | xfreerdp /args-from:stdin
+  rc=$?
+  set -o pipefail
+
+  if ! $keep_alive; then
+    echo ""
+    echo "RDP closed. Stopping the VM."
+    docker compose -f "$COMPOSE_FILE" stop
+  fi
+
+  return "$rc"
+}
+
+cmd_console() {
+  echo "http://127.0.0.1:8006"
+}
+
+cmd_credentials() {
+  load_config
+  [[ -s $PASSWORD_FILE ]] ||
+    die "No password is stored. Run: rig windows install"
+  echo "Username: $WIN_USER"
+  echo "Password: $(<"$PASSWORD_FILE")"
+}
+
+cmd_logs() {
+  require_compose
+  exec docker compose -f "$COMPOSE_FILE" logs --tail=100 "$@"
+}
+
+cmd_remove() {
+  require_compose
+  load_config
+
+  echo "This deletes $DATA_DIR and the VM disk."
+  if is_true "$WIN_SHARED"; then
+    echo "The shared folder $SHARED_DIR is kept."
+  fi
+
+  local answer=""
+  read -rp "Type 'yes' to continue: " answer || answer=""
+  [[ $answer == "yes" ]] || { echo "Cancelled."; return 0; }
+
+  docker compose -f "$COMPOSE_FILE" down
+
+  [[ -n $DATA_DIR && $DATA_DIR != "/" && $DATA_DIR != "$HOME" ]] ||
+    die "Refusing to remove $DATA_DIR"
+  rm -rf "$DATA_DIR"
+  echo "Removed $DATA_DIR"
+}
+
+usage() {
+  cat <<'EOF'
+Usage: rig windows <command>
+
+Commands:
+  install [--dry-run]   Create the VM and start the installation
+  start                 Start an installed VM
+  launch [-k] [args]    Start the VM and connect over RDP
+  stop                  Stop the VM
+  status                Show state, disk use, and URLs
+  console               Print the web console URL
+  credentials           Print the Windows username and password
+  logs [-f]             Show the container log
+  remove                Stop the VM and delete its disk
+
+The VM does not start on boot. launch stops it when the RDP session ends.
+Use -k or --keep-alive to leave the VM running after RDP closes.
+EOF
+}
+
+if (( $# == 0 )); then
+  usage
+  exit 0
+fi
+
+command_name="$1"
+shift
+
+case "$command_name" in
+  install) cmd_install "$@" ;;
+  start) cmd_start "$@" ;;
+  stop) cmd_stop "$@" ;;
+  status) cmd_status "$@" ;;
+  launch) cmd_launch "$@" ;;
+  console) cmd_console "$@" ;;
+  credentials) cmd_credentials "$@" ;;
+  logs) cmd_logs "$@" ;;
+  remove) cmd_remove "$@" ;;
+  help|-h|--help) usage ;;
+  *)
+    usage >&2
+    exit 1
+    ;;
+esac
